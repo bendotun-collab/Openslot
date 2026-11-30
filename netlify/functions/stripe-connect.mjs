@@ -27,7 +27,7 @@ export async function handler(event){
  await supabaseAdmin('businesses?id=eq.'+encodeURIComponent(business.id),{method:'PATCH',body:{stripe_account_id:accountId}});
  }
  const origin='https://obaopenslot.netlify.app';
- const link=await stripeV2('account_links',{account:accountId,use_case:{type:'account_onboarding',account_onboarding:{configurations:['merchant','recipient'],refresh_url:origin+'/?stripe=refresh',return_url:origin+'/?stripe=return'}}});
+ const link=await stripeV2('account_links',{account:accountId,use_case:{type:'account_onboarding',account_onboarding:{refresh_url:origin+'/?stripe=refresh',return_url:origin+'/?stripe=return'}}});
  return json(200,{url:link.url});
  }catch(e){console.error('Connect onboarding failed',e.name);return json(500,{error:'Unable to start Stripe onboarding. Please check the function logs or contact support.'});}
 }
