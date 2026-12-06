@@ -1,3 +1,29 @@
-import crypto from'node:crypto';import{supabaseAdmin,json}from'./_stripe.mjs';
-const verify=(raw,sig,secret)=>{const parts=Object.fromEntries(sig.split(',').map(x=>x.split('=')));const signed=parts.t+'.'+raw;const expected=crypto.createHmac('sha256',secret).update(signed).digest('hex');return parts.v1&&crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(parts.v1))};
-export async function handler(event){try{const secret=process.env.STRIPE_WEBHOOK_SECRET;if(!secret)return json(500,{error:'Webhook secret missing'});const raw=event.isBase64Encoded?Buffer.from(event.body,'base64').toString('utf8'):event.body||'';if(!verify(raw,event.headers['stripe-signature']||'',secret))return json(400,{error:'Invalid signature'});const evt=JSON.parse(raw);if(evt.type==='checkout.session.completed'){const s=evt.data.object,bid=s.metadata?.booking_id||s.client_reference_id;if(bid)await supabaseAdmin(`bookings?id=eq.${bid}`,{method:'PATCH',body:{payment_status:'paid',status:'confirmed',stripe_payment_intent_id:s.payment_intent||null,confirmed_at:new Date().toISOString()}})}return json(200,{received:true})}catch(e){return json(400,{error:e.message})}}
+import crypto from 'node:crypto';
+import {supabaseAdmin,json} from './_stripe.mjs';
+export function verify(raw,sig,secret,now=Date.now()){
+ const parts=sig.split(',').map(x=>x.trim().split('='));
+ const t=parts.find(x=>x[0]==='t')?.[1];
+ if(!t||!/^\d+$/.test(t)||Math.abs(now/1000-Number(t))>300)return false;
+ const expected=crypto.createHmac('sha256',secret).update(t+'.'+raw).digest();
+ return parts.filter(x=>x[0]==='v1').some(([,v])=>/^[a-f0-9]{64}$/i.test(v||'')&&crypto.timingSafeEqual(expected,Buffer.from(v,'hex')));
+}
+export async function handler(event){
+ if(event.httpMethod!=='POST')return json(405,{error:'Method not allowed'});
+ const secret=process.env.STRIPE_WEBHOOK_SECRET;
+ if(!secret)return json(500,{error:'Webhook secret missing'});
+ const raw=event.isBase64Encoded?Buffer.from(event.body,'base64').toString('utf8'):event.body||'';
+ if(!verify(raw,event.headers['stripe-signature']||event.headers['Stripe-Signature']||'',secret))return json(400,{error:'Invalid signature'});
+ try{
+ const evt=JSON.parse(raw),s=evt.data?.object;
+ if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(evt.type)||s?.payment_status!=='paid')return json(200,{received:true});
+ const bid=s.metadata?.booking_id;
+ if(!bid||!/^[0-9a-f-]{36}$/i.test(bid)||s.client_reference_id!==bid)return json(400,{error:'Invalid booking reference'});
+ const rows=await supabaseAdmin('bookings?id=eq.'+encodeURIComponent(bid)+'&select=id,amount_cents,currency,payment_status,stripe_checkout_session_id');
+ const b=rows?.[0];
+ if(!b||b.stripe_checkout_session_id!==s.id||b.amount_cents!==s.amount_total||b.currency.toLowerCase()!==s.currency)return json(409,{error:'Booking mismatch'});
+ if(b.payment_status==='paid')return json(200,{received:true});
+ if(b.payment_status!=='pending')return json(409,{error:'Unexpected payment state'});
+ await supabaseAdmin('bookings?id=eq.'+bid+'&payment_status=eq.pending&stripe_checkout_session_id=eq.'+encodeURIComponent(s.id),{method:'PATCH',body:{payment_status:'paid',status:'confirmed',stripe_payment_intent_id:s.payment_intent,confirmed_at:new Date().toISOString()}});
+ return json(200,{received:true});
+ }catch(e){console.error('Webhook processing failed',e.name);return json(500,{error:'Webhook processing failed'});}
+}
