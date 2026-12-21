@@ -15,11 +15,11 @@ export function Paths({business,path,choose,notice}){
  }
  return <><div className="paths">
  {[
- ['connect','I have a booking system','Choose a provider for automatic cancellation recovery when sync launches.','Connect my booking system'],
+ ['connect','I have a booking system','Set up rules to recover cancelled appointments.','Connect my booking system'],
  ['manual','I want to create a listing','Publish meals, products, services or appointments directly on OpenSlot.','Create a listing manually']
  ].map(([key,title,copy,label])=><section className="panel" key={key}><h2>{title}</h2><p>{copy}</p><button className="dark" aria-pressed={path===key} onClick={()=>choose(key)}>{label}</button></section>)}
  </div>
- {path==='connect'&&<section className="panel"><h2>Booking preferences</h2><p>Account connection and sync are coming later. {business?'Save one or both preferences.':'Create your profile below to save your provider preferences.'}</p>
+ {path==='connect'&&<section className="panel"><h2>Booking preferences</h2><p>Saving a preference does not authorize access. {business?'Save one or both preferences.':'Create your profile below to save your provider preferences.'}</p>
  {Object.entries(providers).map(([id,label])=><button className="provider" key={id} disabled={!business} aria-pressed={saved.includes(id)} onClick={()=>toggle(id)}>{label}{saved.includes(id)?' ✓ Saved':''}</button>)}</section>}</>
 }
 const types={food:'Prepared food',product:'Product',service:'Service',appointment:'Appointment',events:'Event space',dining:'Dining'}

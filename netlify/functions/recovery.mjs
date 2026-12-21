@@ -14,6 +14,8 @@ async function withdraw(db,l,status){
 async function unlink(db,l){
  if(!await withdraw(db,l,'disconnected'))throw Error('Retry')
  const data=open(l.sealed,binding(l))
+ if(data.watch)await api('google',data.token.access)('https://www.googleapis.com/calendar/v3/channels/stop',
+  {id:data.watch.id,resourceId:data.watch.resource}).catch(()=>{})
  try{await revoke(l.provider,data.token)}catch{
   // Keep local access disabled; the owner can retry revocation.
   throw Error('Revoke failed')
@@ -28,8 +30,11 @@ export async function refresh(db,l){
   const get=api(l.provider,data.token.access)
   if(l.provider==='google'&&(!data.watch||data.watch.until<Date.now()+3600000)){
    const id=nonce().slice(0,32),token=nonce()
+   const prior=data.watch
    const w=await get(eventsURL(l.rule)+'/watch',{id,token,type:'web_hook',address:endpoint()+'?google='+l.id})
+   if(!w.resourceId||!(Number(w.expiration)>Date.now()))throw Error('Missing channel')
    data.watch={id,token,resource:w.resourceId,until:Number(w.expiration)}
+   if(prior)await get('https://www.googleapis.com/calendar/v3/channels/stop',{id:prior.id,resourceId:prior.resource}).catch(()=>{})
   }
   const {slots,...snapshot}=await sync(l.rule,data.snapshot||{},get)
   data.snapshot=snapshot
@@ -81,7 +86,7 @@ export async function handler(event){
  }
  if(q.tick==='1'){
   if(!env.RECOVERY_TICK_SECRET||!equal(h.authorization,'Bearer '+env.RECOVERY_TICK_SECRET))return respond(403)
-  const rows=await read(links().select().neq('health','disconnected').order('checked_at',{nullsFirst:true}).limit(10))
+  const rows=await read(links().select().neq('health','disconnected').eq('rule->>enabled','true').order('checked_at',{nullsFirst:true}).limit(10))
   await Promise.all(rows.map(l=>refresh(db,l)))
   return respond(200)
  }

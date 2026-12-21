@@ -35,7 +35,7 @@ export async function reconcile(rule,previous,changes,isFree,now=Date.now()){
    if(old&&(!x.start||old.start===x.start)&&(!x.changed))
     items.set(x.id,{...old,version:x.version||old.version,cancelled:true})
    else items.delete(x.id)
-  }else if(x.match&&eligible(r,x.start,x.end,now)){
+  }else if(x.match&&eligible({...r,horizon:365},x.start,x.end,now)){
    items.set(x.id,{id:x.id,start:x.start,end:x.end,version:x.version,cancelled:false})
   }else items.delete(x.id)
  }

@@ -27,6 +27,7 @@ global.fetch=async(input,opts={})=>{
  if(path.endsWith('/token'))return reply({access_token:'private-access',refresh_token:'private-refresh',merchant_id:provider==='square'?'shop':null,expires_in:3600,expires_at:end.toISOString()})
  assert.equal(opts.headers.Authorization,'Bearer private-access')
  if(denied)return new Response('',{status:401})
+ if(path.endsWith('/channels/stop'))return reply({})
  if(path.endsWith('/watch')){watch=JSON.parse(opts.body);return reply({resourceId:'resource',expiration:String(+end)})}
  if(path.includes('/events?')){
   const qp=new URL(path).searchParams
@@ -85,11 +86,16 @@ for(provider of ['google','square']){
  assert.equal(first?.title,rule.title)
  assert.equal(first.price_cents,rule.discount??rule.price)
  assert.equal(first.source,provider)
+ assert.ok(Date.parse(first.expires_at)<=Date.now()+305000)
+ const tick=authorization=>handler({httpMethod:'POST',headers:{authorization},queryStringParameters:{tick:'1'}})
+ assert.equal((await tick('wrong')).statusCode,403)
+ assert.equal((await tick('Bearer '+process.env.RECOVERY_TICK_SECRET)).statusCode,200)
+ assert.equal(await read(db.rpc('reconcile_recovery',{p_id:link.id,p_revision:0,p_sealed:'stale',p_slots:[],p_health:'retry'})),false)
  assert.doesNotMatch(JSON.stringify(first),/private-id|Confidential Person|private-access/)
  assert.equal((await hook(true)).statusCode,200)
  assert.deepEqual((await list()).map(s=>s.id),[first.id])
  const result=await customer.client.rpc('book_open_slot',{p_slot_id:first.id,p_quantity:1,p_customer_name:'test',p_customer_email:'sample@example.com',p_customer_phone:null})
- assert.ok(result.error)
+ assert.match(result.error?.message||'',/Provider confirmation required/)
  assert.equal((await list())[0].quantity_available,1)
  busy=true
  assert.equal((await hook(true)).statusCode,200)
