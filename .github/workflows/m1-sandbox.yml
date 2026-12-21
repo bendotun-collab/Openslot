@@ -1,4 +1,4 @@
-name: Milestone 1 sandbox
+name: OpenSlot milestone acceptance
 on:
   push:
     branches: [feature/availability-recovery]
@@ -41,3 +41,12 @@ jobs:
           npm run preview -- --host 127.0.0.1 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ >/dev/null
           node tests/acceptance.mjs
+      - name: Cancellation recovery with simulated OAuth and provider events
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261223_recovery.sql
+          set -a
+          source "$RUNNER_TEMP/stack.env"
+          set +a
+          export VITE_SUPABASE_URL=http://127.0.0.1:54321
+          sleep 2
+          node tests/recovery.mjs
