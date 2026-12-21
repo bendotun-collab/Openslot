@@ -15,15 +15,29 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - name: Start isolated Supabase Postgres
+      - name: Start disposable Supabase Auth, REST and Postgres
         run: |
           mkdir -p "$RUNNER_TEMP/sandbox"
           cd "$RUNNER_TEMP/sandbox"
           supabase init
-          supabase db start
+          supabase start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor
+          supabase status -o env > "$RUNNER_TEMP/stack.env"
       - name: Test against the runner database
         run: |
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f tests/hosted-refunds.sql
           node --test tests/manual-checkout.test.mjs
       - name: Replay verified Stripe sandbox receipts from PR 3
         run: node tests/receipt-replay.mjs 268eb16c417837de5b71c19ae9068090
+      - name: Browser, identity, concurrency and recovery acceptance
+        timeout-minutes: 6
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f tests/acceptance-schema.sql
+          npm install --no-save --no-audit --no-fund playwright-core@1.55.0
+          set -a
+          source "$RUNNER_TEMP/stack.env"
+          set +a
+          export VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY="$ANON_KEY"
+          npm run build
+          npm run preview -- --host 127.0.0.1 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ >/dev/null
+          node tests/acceptance.mjs
