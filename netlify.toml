@@ -6,3 +6,6 @@ publish = "dist"
 from = "/*"
 to = "/index.html"
 status = 200
+
+[context.deploy-preview.environment]
+VITE_ALLOW_PRACTICE = "true"

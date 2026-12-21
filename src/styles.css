@@ -21,3 +21,4 @@ main h1{font-size:clamp(28px,9vw,44px)}
 }
 .toast{top:auto;bottom:12px;max-width:calc(100vw - 44px)}
 @media(max-width:700px){nav button{font-size:13px;padding:9px 6px}}
+.previewNote{background:#163e34;color:white;padding:12px;text-align:center;font-size:14px}
