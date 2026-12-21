@@ -21,11 +21,14 @@ export async function handler(event){
  if(!bid||!/^[0-9a-f-]{36}$/i.test(bid)||s.client_reference_id!==bid)return json(400,{error:'Invalid booking reference'});
  const rows=await supabaseAdmin('bookings?id=eq.'+encodeURIComponent(bid)+'&select=id,amount_cents,customer_fee_cents,currency,payment_status,stripe_checkout_session_id');
  const b=rows?.[0];
- if(!b||b.stripe_checkout_session_id!==s.id||b.amount_cents+b.customer_fee_cents!==s.amount_total||b.currency.toLowerCase()!==s.currency)return json(409,{error:'Booking mismatch'});
+ const automatic=s.metadata?.pricing==='stripe_tax_v1';
+ const tax=automatic?s.total_details?.amount_tax:0;
+ if(!release&&automatic&&(!Number.isSafeInteger(tax)||tax<0||s.amount_subtotal!==b?.amount_cents+b?.customer_fee_cents||(!release&&s.automatic_tax?.status!=='complete')))return json(409,{error:'Tax mismatch'});
+ if(!b||b.stripe_checkout_session_id!==s.id||(!release&&b.amount_cents+b.customer_fee_cents+tax!==s.amount_total)||b.currency.toLowerCase()!==s.currency)return json(409,{error:'Booking mismatch'});
  if(b.payment_status==='paid')return json(200,{received:true});
  if(release){if(s.payment_status==='paid')return json(409,{error:'Unexpected paid session'});await supabaseAdmin('rpc/release_checkout_reservation',{method:'POST',body:{p_booking_id:bid,p_session_id:s.id,p_reason:evt.type==='checkout.session.expired'?'expired':'failed'}});return json(200,{received:true});}
  if(b.payment_status!=='pending')return json(409,{error:'Unexpected payment state'});
- await supabaseAdmin('bookings?id=eq.'+bid+'&payment_status=eq.pending&stripe_checkout_session_id=eq.'+encodeURIComponent(s.id),{method:'PATCH',body:{payment_status:'paid',status:'confirmed',stripe_payment_intent_id:s.payment_intent,confirmed_at:new Date().toISOString()}});
+ await supabaseAdmin('bookings?id=eq.'+bid+'&payment_status=eq.pending&stripe_checkout_session_id=eq.'+encodeURIComponent(s.id),{method:'PATCH',body:{checkout_tax_cents:tax,payment_status:'paid',status:'confirmed',stripe_payment_intent_id:s.payment_intent,confirmed_at:new Date().toISOString()}});
  return json(200,{received:true});
  }catch(e){console.error('Webhook processing failed',e.name);return json(500,{error:'Webhook processing failed'});}
 }

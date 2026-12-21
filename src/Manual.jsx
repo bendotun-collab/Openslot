@@ -55,8 +55,6 @@ export function Manual({business,done,setNotice}){
   if(!v.title||!v.address||!v.area||!v.terms||!v.instructions||!v.description||(kind==='food'&&!v.allergens))return setNotice('Complete all required fields.')
   if(end<=start||end<=new Date()||(!pickup&&start<=new Date()))return setNotice('Choose a valid window. Appointments must start in the future.')
   if(v.discount&&price>=regular)return setNotice('Discounted price must be below regular price.')
-  const tax=Math.round(v.tax*100)
-  if(tax>price)return setNotice('Included tax exceeds the selling price.')
   const category=kind==='food'?'catering':['events','dining'].includes(kind)?kind:'service'
   lock(true)
   const {error}=await supabase.from('open_slots').insert({
@@ -68,7 +66,7 @@ export function Manual({business,done,setNotice}){
    start_at:start.toISOString(),end_at:end.toISOString(),expires_at:(pickup?end:start).toISOString(),
    fulfilment:pickup?'pickup':'onsite',
    listing:{kind,address:v.address,area:v.area,photo:v.photo,terms:v.terms,instructions:v.instructions,
-    allergens:v.allergens,attested:v.eligible==='on',tax}
+    allergens:v.allergens,attested:v.eligible==='on'}
   })
   lock(false)
   setNotice(error?error.message:'Published. View your listing in Explore.')
@@ -86,9 +84,8 @@ export function Manual({business,done,setNotice}){
  {field('title','Listing name')}{field('quantity','Available quantity','number',{min:1,max:9999,defaultValue:1})}
  {kind==='dining'&&field('party','Party size','number',{min:1})}
  {field('description','Description')}{field('photo','Photo URL (optional)','url',{required:false,pattern:'https://.+'})}
- {field('price','Regular price (CAD, tax included)','number',amount)}
+ {field('price','Regular price (CAD, before tax)','number',amount)}
  {field('discount','Discounted price (optional)','number',{...amount,required:false})}
- {field('tax','Tax included per unit (CAD)','number',{...amount,defaultValue:0})}
  {field('address','Business address')}{field('area','Neighbourhood')}
  {field('start',pickup?'Pickup starts':'Starts','datetime-local')}{field('end',pickup?'Pickup ends':'Ends','datetime-local')}
  {field('instructions','Fulfilment instructions')}{field('terms','Cancellation and refund terms')}

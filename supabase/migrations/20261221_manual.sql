@@ -1,7 +1,8 @@
 begin;
 alter table public.open_slots add column listing jsonb,
  add column if not exists regular_price_cents integer;
-alter table public.bookings add column customer_fee_cents integer;
+alter table public.bookings add column customer_fee_cents integer,
+ add column checkout_tax_cents integer check(checkout_tax_cents>=0);
 create table public.provider_preferences (
  business_id uuid references public.businesses on delete cascade,
  provider text check(provider in ('google','square')),
