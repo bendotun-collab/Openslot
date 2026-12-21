@@ -26,7 +26,8 @@ export default async function receipt(req,context){
  const body=await req.text()
  if(!verify(body,req.headers.get('stripe-signature')||'',secret))return reply(400)
  const event=JSON.parse(body),s=event.data?.object,run=s?.metadata?.openslot_test
- if(event.livemode!==false||s?.livemode!==false)return reply(403)
+ // Stripe Refund objects omit livemode. The signed event envelope always carries it.
+ if(event.livemode!==false||s?.livemode===true)return reply(403)
  if(!valid(run)||!s.payment_intent||s.currency!=='cad')return reply(204)
  const intent=digest(s.payment_intent)
  if(event.type==='checkout.session.completed'&&s.payment_status==='paid'&&s.automatic_tax?.status==='complete'){
