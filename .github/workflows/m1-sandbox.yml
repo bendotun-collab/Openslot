@@ -25,3 +25,5 @@ jobs:
         run: |
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f tests/hosted-refunds.sql
           node --test tests/manual-checkout.test.mjs
+      - name: Replay verified Stripe sandbox receipts from PR 3
+        run: node tests/receipt-replay.mjs 268eb16c417837de5b71c19ae9068090
