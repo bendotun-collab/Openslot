@@ -54,6 +54,8 @@ async function account(){
 }
 const owner=await account(),customer=await account()
 const {id:business_id}=await read(owner.client.from('businesses').insert({name:'Recovery fixture',business_type:'service',owner_id:owner.session.user.id}).select().single())
+// Reach the provider-specific hold check instead of failing on missing Stripe setup.
+await read(db.from('businesses').update({stripe_account_id:'acct_test_fixture',stripe_onboarding_complete:true}).eq('id',business_id))
 const post=(action,rule,user=owner)=>handler({httpMethod:'POST',headers:{authorization:'Bearer '+user.session.access_token},body:JSON.stringify({business_id,action,rule,provider})})
 const list=()=>read(customer.client.from('open_slots').select('*').eq('business_id',business_id))
 assert.equal((await post('status',null,customer)).statusCode,403)
