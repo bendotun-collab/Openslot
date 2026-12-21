@@ -1,0 +1,27 @@
+name: Milestone 1 sandbox
+on:
+  push:
+    branches: [feature/availability-recovery]
+permissions:
+  contents: read
+jobs:
+  refunds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start isolated Supabase Postgres
+        run: |
+          mkdir -p "$RUNNER_TEMP/sandbox"
+          cd "$RUNNER_TEMP/sandbox"
+          supabase init
+          supabase db start
+      - name: Test against the runner database
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f tests/hosted-refunds.sql
+          node --test tests/manual-checkout.test.mjs
