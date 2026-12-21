@@ -19,9 +19,9 @@ export async function handler(event){
  if(!release&&(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(evt.type)||s?.payment_status!=='paid'))return json(200,{received:true});
  const bid=s.metadata?.booking_id;
  if(!bid||!/^[0-9a-f-]{36}$/i.test(bid)||s.client_reference_id!==bid)return json(400,{error:'Invalid booking reference'});
- const rows=await supabaseAdmin('bookings?id=eq.'+encodeURIComponent(bid)+'&select=id,amount_cents,currency,payment_status,stripe_checkout_session_id');
+ const rows=await supabaseAdmin('bookings?id=eq.'+encodeURIComponent(bid)+'&select=id,amount_cents,customer_fee_cents,currency,payment_status,stripe_checkout_session_id');
  const b=rows?.[0];
- if(!b||b.stripe_checkout_session_id!==s.id||b.amount_cents!==s.amount_total||b.currency.toLowerCase()!==s.currency)return json(409,{error:'Booking mismatch'});
+ if(!b||b.stripe_checkout_session_id!==s.id||b.amount_cents+b.customer_fee_cents!==s.amount_total||b.currency.toLowerCase()!==s.currency)return json(409,{error:'Booking mismatch'});
  if(b.payment_status==='paid')return json(200,{received:true});
  if(release){if(s.payment_status==='paid')return json(409,{error:'Unexpected paid session'});await supabaseAdmin('rpc/release_checkout_reservation',{method:'POST',body:{p_booking_id:bid,p_session_id:s.id,p_reason:evt.type==='checkout.session.expired'?'expired':'failed'}});return json(200,{received:true});}
  if(b.payment_status!=='pending')return json(409,{error:'Unexpected payment state'});
